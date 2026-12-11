@@ -1,0 +1,13 @@
+.tools/
+artifacts/
+**/bin/
+**/obj/
+.vs/
+.idea/
+*.user
+*.suo
+Game.local.props
+*.log
+*.dll
+*.pdb
+*.zip

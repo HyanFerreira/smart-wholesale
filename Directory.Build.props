@@ -1,0 +1,8 @@
+<Project>
+  <Import Project="$(MSBuildThisFileDirectory)Game.local.props" Condition="Exists('$(MSBuildThisFileDirectory)Game.local.props')" />
+  <PropertyGroup>
+    <GameDir Condition="'$(GameDir)' == ''">$(SMART_WHOLESALE_GAME_DIR)</GameDir>
+    <Deterministic>true</Deterministic>
+    <ContinuousIntegrationBuild>true</ContinuousIntegrationBuild>
+  </PropertyGroup>
+</Project>
