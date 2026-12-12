@@ -2,6 +2,7 @@ using System;
 using __Project__.Scripts.UI;
 using Il2CppInterop.Runtime.Attributes;
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.Localization.Settings;
 using UnityEngine.SceneManagement;
 
@@ -64,6 +65,18 @@ public sealed class HudBehaviour : MonoBehaviour
                     else _hud?.SetVisible(false);
                 }
             }
+            bool control = Input.GetKey(KeyCode.LeftControl) || Input.GetKey(KeyCode.RightControl);
+            float wheel = control ? Input.mouseScrollDelta.y : 0;
+            if (wheel != 0)
+            {
+                // Recheck at the input edge: a menu may have opened since the 100 ms gate.
+                _gameplay = GameplayAllowed();
+                var events = EventSystem.current;
+                bool selected = events != null && events.currentSelectedGameObject != null;
+                bool visible = HudVisibility.ShouldShow(_userVisible, _gameplay, _current.Rows.Count,
+                    _readSucceeded, _hasBlockingUi, _isHoldingItem);
+                if (HudVisibility.CanScroll(visible, control, selected)) _hud?.Scroll(wheel);
+            }
             if (Time.unscaledTime < _nextRead) return;
             _nextRead = Time.unscaledTime + 0.35f;
             ReadAndRefresh();
@@ -102,7 +115,9 @@ public sealed class HudBehaviour : MonoBehaviour
         // Use the LOCAL player's holder: other players carrying boxes must not hide this HUD.
         // PlayerInteraction.Holding is a hold-input state, not proof of an object in the hand.
         var holder = player.PlayerObjectHolder;
-        _isHoldingItem = holder == null || holder.CurrentObject != null;
+        var held = holder == null ? null : holder.CurrentObject;
+        _isHoldingItem = HudVisibility.IsHoldingItem(holder != null, held != null,
+            held != null && held.activeInHierarchy);
         _hasBlockingUi = HasBlockingUi(player, interaction);
         return true;
     }

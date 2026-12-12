@@ -36,6 +36,10 @@ internal sealed class ShoppingHud : IDisposable
     private readonly TextMeshProUGUI _title;
     private readonly TextMeshProUGUI _total;
     private readonly TextMeshProUGUI _footer;
+    private readonly TextMeshProUGUI _controls;
+    private readonly Sprite _eye;
+    private readonly Texture2D _eyeTexture;
+    private readonly RectTransform _eyeRect;
     private readonly TMP_FontAsset _font;
     private readonly Sprite _background;
     private readonly Texture2D _backgroundTexture;
@@ -111,8 +115,20 @@ internal sealed class ShoppingHud : IDisposable
             var thumb = _scrollThumb.gameObject.AddComponent<Image>();
             thumb.color = new Color(1, 1, 1, 0.25f);
             thumb.raycastTarget = false;
-            _footer = Text("Scroll hint", _panel, 13, TextAlignmentOptions.MidlineRight);
+            _footer = Text("Visible range", _panel, 13, TextAlignmentOptions.MidlineLeft);
             _footer.color = new Color(1, 1, 1, 0.6f);
+            _controls = Text("Controls", _panel, 12, TextAlignmentOptions.MidlineRight);
+            _controls.color = _footer.color;
+            _controls.enableAutoSizing = true;
+            _controls.fontSizeMin = 8;
+            _controls.fontSizeMax = 12;
+            _eyeTexture = EyeTexture();
+            _eye = Sprite.Create(_eyeTexture, new Rect(0, 0, 24, 16), new Vector2(0.5f, 0.5f));
+            _eyeRect = Rect("Visibility eye", _panel);
+            var eye = _eyeRect.gameObject.AddComponent<Image>();
+            eye.sprite = _eye;
+            eye.color = _footer.color;
+            eye.raycastTarget = false;
             Plugin.Instance.Log.LogInfo("Native HUD resources ready: font=" + _font.name + "; cart icon=" +
                 (image.sprite == null ? "unavailable" : image.sprite.name));
         }
@@ -122,6 +138,8 @@ internal sealed class ShoppingHud : IDisposable
             // Constructor failures must not leak plugin-owned generated resources.
             if (_background != null) Object.Destroy(_background);
             if (_backgroundTexture != null) Object.Destroy(_backgroundTexture);
+            if (_eye != null) Object.Destroy(_eye);
+            if (_eyeTexture != null) Object.Destroy(_eyeTexture);
             throw;
         }
     }
@@ -144,11 +162,13 @@ internal sealed class ShoppingHud : IDisposable
         _canvas.scaleFactor = layout.Scale;
         _visibleRows = layout.VisibleRows;
         _count = snapshot.Rows.Count;
-        _offset = Math.Min(_offset, Math.Max(0, _count - _visibleRows));
+        _offset = HudScroll.Clamp(_offset, _count, _visibleRows);
         _panel.sizeDelta = new Vector2(HudLayout.Width, layout.PanelHeight);
         Place(_viewport, 8, 62, HudLayout.ContentWidth, _visibleRows * HudLayout.RowHeight);
         Place(_content, 0, 0, HudLayout.ContentWidth, _count * HudLayout.RowHeight);
-        Place(_footer.rectTransform, 16, 64 + _visibleRows * HudLayout.RowHeight, HudLayout.Width - 32, 20);
+        float footerY = 64 + _visibleRows * HudLayout.RowHeight;
+        Place(_footer.rectTransform, 16, footerY, 96, 20);
+        Place(_controls.rectTransform, 138, footerY, HudLayout.Width - 154, 20);
         bool retry = Time.unscaledTime >= _retryResourcesAt;
         if (retry) _retryResourcesAt = Time.unscaledTime + 2;
         if (retry && _cartIcon.sprite == null)
@@ -246,23 +266,37 @@ internal sealed class ShoppingHud : IDisposable
     public void ScrollPage()
     {
         if (_count <= _visibleRows) return;
-        int end = _count - _visibleRows;
-        _offset = _offset >= end ? 0 : Math.Min(end, _offset + Math.Max(1, _visibleRows - 1));
+        _offset = HudScroll.Clamp(_offset + _visibleRows, _count, _visibleRows);
+        UpdateScroll();
+    }
+
+    public void Scroll(float wheel)
+    {
+        _offset = HudScroll.Move(_offset, _count, _visibleRows, wheel);
         UpdateScroll();
     }
 
     private void UpdateScroll()
     {
         bool overflow = _count > _visibleRows;
-        _footer.gameObject.SetActive(overflow);
         _scrollThumb.gameObject.SetActive(overflow);
+        _footer.text = _count == 0 ? "0 / 0" : $"{_offset + 1}–{_offset + _visibleRows} / {_count}";
+        string controls = $"{_key}  ·  ↑↓ CTRL + Scroll";
+        if (_controls.text != controls)
+        {
+            _controls.text = controls;
+            _controls.ForceMeshUpdate(true);
+        }
+        // Keep the eye with the right-aligned text, including its existing four-unit gap.
+        float controlsWidth = _controls.GetRenderedValues(false).x;
+        Place(_eyeRect, HudLayout.Width - 16 - controlsWidth - 22,
+            68 + _visibleRows * HudLayout.RowHeight, 18, 12);
         if (!overflow) { _offset = 0; _scroll.verticalNormalizedPosition = 1; return; }
         _scroll.verticalNormalizedPosition = 1f - (float)_offset / (_count - _visibleRows);
         float viewportHeight = _visibleRows * HudLayout.RowHeight;
         float thumbHeight = Math.Max(16, viewportHeight * _visibleRows / _count);
         float y = 62 + (viewportHeight - thumbHeight) * _offset / (_count - _visibleRows);
         Place(_scrollThumb, HudLayout.Width - 7, y, 3, thumbHeight);
-        _footer.text = $"{_offset + 1}–{_offset + _visibleRows}/{_count}  ·  Shift + {_key} ↓";
     }
 
     public void SetVisible(bool visible)
@@ -336,6 +370,25 @@ internal sealed class ShoppingHud : IDisposable
         return texture;
     }
 
+    private static Texture2D EyeTexture()
+    {
+        var texture = new Texture2D(24, 16, TextureFormat.RGBA32, false);
+        texture.name = "SmartWholesale visibility eye";
+        texture.filterMode = FilterMode.Bilinear;
+        texture.wrapMode = TextureWrapMode.Clamp;
+        for (int y = 0; y < 16; y++)
+        for (int x = 0; x < 24; x++)
+        {
+            float dx = (x - 11.5f) / 11;
+            float dy = (y - 7.5f) / 7;
+            float rim = Math.Abs(dx * dx + dy * dy - 0.85f);
+            bool pupil = (x - 11.5f) * (x - 11.5f) + (y - 7.5f) * (y - 7.5f) <= 7;
+            texture.SetPixel(x, y, new Color(1, 1, 1, pupil ? 1 : Math.Clamp((0.23f - rim) * 6, 0, 1)));
+        }
+        texture.Apply(false, true);
+        return texture;
+    }
+
     public void Dispose()
     {
         if (_disposed) return;
@@ -343,6 +396,8 @@ internal sealed class ShoppingHud : IDisposable
         if (_root != null) Object.Destroy(_root);
         if (_background != null) Object.Destroy(_background);
         if (_backgroundTexture != null) Object.Destroy(_backgroundTexture);
+        if (_eye != null) Object.Destroy(_eye);
+        if (_eyeTexture != null) Object.Destroy(_eyeTexture);
         _rows.Clear();
     }
 }
