@@ -1,5 +1,23 @@
 # Mapa de integração
 
+## Fase 05.6 — superfície nova da0.4.0
+
+Somente compra física offline com ancestral HoldingInteract, gate interno e cadeia
+financeira/Box/UID correlacionada é candidata. `SaveManager.Progression.Money` é campo
+somente de leitura usado para conferir débito Single; MoneyTransition pode retornar sem
+debitar. `BoxData.m_UID` evita getter que possa criar identidade.
+
+`WholesaleSyncNative.Reduce` contém a única invocação de escrita:
+`CartManager.ReduceCart(ItemQuantity existente, SalesType.PRODUCT)`. Uma unidade por chamada,
+FirstItemID compatível e registro de chave única; pós-leitura exata obrigatória. Não chamar
+ReduceProduct/RemoveProduct junto, setters de quantidade, delegates, UI ou RPC próprios.
+Os demais hooks de carrinho/UI são invalidação de candidatos, incluindo Purchase delivery;
+não implementam processamento adicional de pedido/entrega.
+
+Build não prova detour/runtime. Ver [relatório05.6](phase-05.6-implementation-report.md),
+[desenho](phase-05.5-sync-design.md) e evidências anteriores preservadas. As seções antigas
+abaixo mantêm seu contexto histórico de investigação.
+
 ## Fase 04 — estoque físico somente de leitura
 
 WarehouseReader → WarehouseAudit → WarehouseStock/Cache → coluna existente de ShoppingHud.

@@ -1,4 +1,26 @@
-# Arquitetura — 0.3.0
+# Arquitetura — 0.4.0 (validação em jogo pendente)
+
+## Fase 05.6 — compensação física limitada
+
+WholesaleSyncHooks → WholesaleSyncRuntime → WholesaleSyncCore correlacionam uma compra
+física offline, com baseline no Interact externo antes de HoldingInteract. Gate interno,
+Spend/Apply/MoneyTransition, débito em Progression.Money, Box/ProductID/UID e fechamento
+normal são cumulativos. O retorno void de Purchase sozinho não autoriza reduzir.
+
+O componente WholesaleSyncBehaviour despacha no frame posterior. WholesaleSyncNative
+relê todas as categorias do carrinho e contém a única chamada de mutação: ReduceCart com
+o ItemQuantity nativo existente e PRODUCT. O núcleo exige pós-estado exato, reserva UID
+antes da chamada, mantém resultado incerto sem retry e bloqueia alterações externas.
+Snapshots são observações transitórias, nunca outra lista ou fonte da HUD. Deltas próprios
+verificados permitem revalidar duas caixas pendentes sem colapsar UIDs distintas.
+
+Fingerprint de jogo/interop, assinaturas exatas e inventário de patches limitam suporte.
+Falha desliga/bloqueia sincronização sem afetar a HUD. Não há dependência do Observer nem
+de Loading Service, adaptação de delivery ou autoridade multiplayer presumida.
+O saldo é lido de campos em memória; nenhum arquivo de save é aberto.
+
+CartReader/HudBehaviour/ShoppingHud/WarehouseReader e regras visuais da0.3.0 não mudaram.
+Detalhes e limitações: [relatório05.6](phase-05.6-implementation-report.md).
 
 ## Fase 04 — projeção física somente de leitura
 

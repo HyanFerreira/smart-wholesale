@@ -1,5 +1,35 @@
 # Changelog
 
+## 0.4.1 — preparada, não instalada
+
+- Testes de sincronização contam invocações do executor antes da delegação e conferem
+  contagem/argumentos fora do tratamento de exceções: cenários proibidos exigem zero chamadas.
+- Cancelamento por geração invalida candidatos já retirados da fila; opção e validade são
+  revalidadas após a leitura final, imediatamente antes da fronteira de despacho.
+- SettingChanged sinaliza invalidação sem aguardar o lock longo do runtime; Stop sinaliza
+  antes de aguardar o lock. Operação já iniciada não sofre rollback/retry; UIDs são preservadas.
+- Regressões determinísticas de reentrada, workers, false→true e cancelamento após início.
+  Fluxos de compra, HUD, estoque, Observer e padrão PhysicalPurchases=false preservados.
+
+
+## 0.4.0 — 2026-12-11 — compilada, não instalada
+
+- Compensação conservadora de compras físicas offline no Local Market: interação externa,
+  HoldingInteract, gate interno, uma cadeia financeira com débito compatível em memória,
+  uma Box/ProductID/UID e retornos originais completos.
+- Uma chamada nativa ReduceCart com ItemQuantity existente, depois da interação externa;
+  revalidação de carrinho, deduplicação por mundo/UID e pós-verificação sem retry incerto.
+- Alteração externa bloqueia compensação; duas aquisições distintas podem usar somente os
+  deltas próprios já verificados. Sem segunda lista, escrita de estoque, saldo ou save.
+- Delivery permanece inteiramente nativo. Scanner, tablet, promoções, multiplayer e
+  representações ambíguas não recebem compensação. Loading Service é independente.
+- HUD 0.3.0 preservada; Observer continua opcional e sem alteração. Configuração própria
+  `Synchronization.PhysicalPurchases` inicia em **false** em configuração nova e permite
+  ligar somente a sincronização. Desabilitar cancela candidatos imediatamente via
+  SettingChanged sem reabrir UIDs consumidas; valores existentes são respeitados pelo Bind.
+- Validação automatizada e inspeção estática; instalação e teste real da0.4.0 ainda pendentes.
+
+
 ## 0.3.0 — 2026-12-11
 
 - Estoque físico/capacidade na coluna reservada, por UID e soma das capacidades nativas dos
