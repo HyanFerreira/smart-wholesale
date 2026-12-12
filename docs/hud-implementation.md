@@ -1,4 +1,9 @@
-# HUD 0.3.0 — implementação e aceitação
+# HUD — implementação e aceitação
+
+Smart Wholesale 0.4.2: seis linhas, CTRL + Scroll e correção do holder inativo.
+Implementação da Fase 05.12 preservada na finalização exclusiva de versão/documentação.
+Build isolado, ainda não instalado; ver [relatório da intervenção](phase-05.12-hud-lifecycle-report.md)
+e [metadados e artefato final 0.4.2](phase-05.12-versioning-0.4.2.md).
 
 Fase 04: coluna de estoque físico ativada após confirmação real de tomate 7/8.
 Preservados painel de 374 unidades, margens, sprites, fontes e comportamento aprovado.
@@ -55,14 +60,22 @@ Posicionamento efetivo com todos os mods ainda precisa de inspeção visual.
 
 Fundo #303238 com alpha 0.90, texto branco, divisor #55575C, cantos arredondados. Ícone e
 nome à esquerda; caixas e métrica à direita. Linhas de 44 unidades, nomes com ellipsis;
-altura máxima em torno de 55% da tela; escala adaptada à resolução e configuração.
+no máximo seis produtos e orçamento responsivo de 55% da tela; escala adaptada à resolução e configuração.
 Linhas existentes são reutilizadas, textos atualizados quando mudam e posições/tamanhos
 só recebem valores diferentes. Não há reconstrução de objetos por tick.
 
-Lista longa usa viewport RectMask2D/ScrollRect e indicador lateral. **Shift + ToggleKey**
-avança aproximadamente uma página, retornando ao início após a última. Rodapé mostra intervalo
-e comando apenas quando necessário. Essa rolagem discreta preserva cursor/roda do jogo:
-não há GraphicRaycaster, EventSystem novo, botões, editor ou foco de teclado próprio.
+Lista longa reutiliza viewport RectMask2D/ScrollRect e indicador lateral. **CTRL + Scroll**
+move uma linha por amostra não nula da roda (baixo avança, cima retorna), independentemente
+da magnitude do delta, sem retorno circular. **Shift + ToggleKey** continua disponível como
+atalho legado de avanço por página, agora limitado ao fim. Offset é limitado novamente após
+alterações de contagem ou viewport; não altera a ordem nem os dados dos produtos.
+Rodapé sempre reservado: intervalo `1–6 / 12` à esquerda; olho, ToggleKey e `↑↓ CTRL + Scroll`
+à direita. Olho é um sprite pequeno gerado uma vez por HUD e descartado com ela, sem depender
+de glifo de emoji. Sprites dos produtos e cabeçalho permanecem nativos.
+Rolagem exige HUD elegível, CTRL e contexto nativo livre, rechecado no instante da entrada;
+qualquer objeto selecionado no EventSystem existente bloqueia a rolagem, inclusive campos.
+Não há GraphicRaycaster, EventSystem novo, botões, editor ou foco de teclado próprio.
+Não consome/reset a entrada global nem modifica handlers nativos.
 
 ## Visibilidade e ciclo de vida
 
@@ -74,7 +87,8 @@ não há GraphicRaycaster, EventSystem novo, botões, editor ou foco de teclado 
   Time.timeScale positivo e cursor travado. Preserva a ocultação da roda de ferramentas
   observada pelo usuário na 0.1.0.
 - Além desse gate, a regra consolidada exige mão livre e ausência de UI conflitante.
-  Item carregado é `LocalPlayer.PlayerObjectHolder.CurrentObject != null`; holder ausente
+  Item carregado exige `LocalPlayer.PlayerObjectHolder.CurrentObject != null` e
+  `CurrentObject.activeInHierarchy`; holder ausente
   oculta por segurança. Não usa PlayerInteraction.Holding (estado de input prolongado).
 - UI conflitante: ScannerInteraction.Enable, ScannerDevice.isOpened, TabletDevice.m_IsOpen,
   janela nativa do carrinho ativa na hierarquia, ComputerInteraction.CurrentComputer.OpenPC
@@ -82,6 +96,10 @@ não há GraphicRaycaster, EventSystem novo, botões, editor ou foco de teclado 
   ou buscas de canvas/hierarquia. O holder é do player local, não de outro jogador.
 - Ao sair de um contexto bloqueado, força nova leitura antes de reaparecer; F8 manual
   continua soberano. O carrinho continua sendo lido no intervalo normal mesmo com a HUD oculta.
+- O jogo pode guardar a sacola em CurrentObject ao desativar seu GameObject na saída da
+  ferramenta. Essa referência inativa não bloqueia mais a HUD. Nenhum estado de entrega é
+  alterado ou evento nativo substituído. Fechar apenas a boca da sacola enquanto ela continua
+  ativa na mão mantém a ocultação de item carregado; a saída da ferramenta é uma transição distinta.
 - Mudança de scene handle, player ou ponteiro de CartData destrói os objetos próprios e zera
   buffers; não preserva wrappers de catálogo/carrinho entre sessões. Sem player, descarta HUD.
 - Erro de leitura/render: oculta, descarta wrapper e tenta reconstruir após 2 s; logs limitados
@@ -99,7 +117,7 @@ não se declara detecção universal de todas as interfaces do jogo/mods.
 | Chave | Padrão | Efeito |
 | --- | --- | --- |
 | ShowByDefault | true | Preferência inicial, não reexibe contra escolha manual |
-| ToggleKey | F8 | Alterna HUD; com Shift rola lista |
+| ToggleKey | F8 | Alterna HUD; com Shift avança página (legado) |
 | Scale | 1.0 | Faixa 0.65–1.5 |
 
 F8 não apareceu em bindings `<Keyboard>` de global-metadata.dat/resources.assets nem configs
@@ -113,7 +131,7 @@ mods de terceiros não foram desativados/removidos para simular esse cenário.
 
 ## Testes executados
 
-42 verificações puras (console net8 usando os próprios arquivos de regras, sem mocks de Unity):
+50 verificações puras (console net8 usando os próprios arquivos de regras, sem mocks de Unity):
 agregação multirregistro, IDs separados, quantidades não positivas, overflow Int32, ordenação
 estável, remoção/alteração, limpeza, gates, ocultação manual, limites de resolução/escala,
 altura variável, fallback com localização pendente e produto ausente; regressões de item
@@ -150,7 +168,8 @@ Não executar compras ou mover estoque por automação para preencher a tabela.
 | Sem SmartScanner / sem Notepad / sem Loading Service | Requer ambiente de teste autorizado; não desativados nesta fase |
 | Idioma português/inglês | Nome original localizado e título correto; sem fallback permanente |
 | F8, lista alterada enquanto oculta, F8 | Reexibe dados atuais; lista nativa intacta |
-| Lista longa, Shift+F8 | Rolagem até todas as linhas, indicador e retorno ao início |
+| Lista longa, CTRL + Scroll | Até seis linhas, duas direções e limites, sem alterar o carrinho |
+| Sacola, repetição, F8 e outros menus | Retorna após sair da ferramenta somente se preferência/contexto permitirem |
 | Escala/resolução | Legível, colunas alinhadas, sem recorte indevido |
 | Pausa/menus/computador/carregamento | HUD ausente; retorna apenas no contexto permitido |
 | Outro save/retorno ao menu | Sem linhas antigas/duplicação |

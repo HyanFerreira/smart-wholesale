@@ -1,14 +1,20 @@
 # Smart Wholesale
 
-Mod QoL independente para Supermarket Simulator. **Versão 0.3.0: estoque físico e capacidade na HUD.**
+**Smart Wholesale 0.4.2**, compilado e não instalado: até seis produtos visíveis,
+CTRL + Scroll e recuperação após sacola inativa. [Relatório da implementação](docs/phase-05.12-hud-lifecycle-report.md)
+e [finalização do versionamento, validações e hash Release](docs/phase-05.12-versioning-0.4.2.md).
+
+Mod QoL independente para Supermarket Simulator. **Versão 0.4.2: HUD de carrinho/estoque e sincronização física opcional.**
 Lê o carrinho nativo, agrega todos os produtos por ID e exibe nome localizado, sprite original
 e quantidade. Painel próprio no topo esquerdo, oculto quando vazio, em menus/pausa, com item
 na mão ou com scanner/tablet/carrinho/computador/roda de ferramentas abertos. Funciona
-sem referência a SmartScanner, Notepad ou Loading Service. Não modifica o carrinho.
+sem referência a SmartScanner, Notepad ou Loading Service. A HUD apenas lê o carrinho.
 
-**F8** exibe/oculta; **Shift + F8** rola listas longas, com indicador discreto de posição.
-Ocultação manual vale durante a sessão; reexibir faz nova leitura. Remova compras manualmente
-pelo scanner. **Não há sincronização automática de compras.**
+**F8** exibe/oculta; **CTRL + Scroll** navega linha a linha, com indicador discreto de posição.
+**Shift + F8** permanece como avanço de página, limitado ao fim. F8 respeita ToggleKey configurada.
+Ocultação manual vale durante a sessão; reexibir faz nova leitura. Com a sincronização
+desabilitada, remova compras manualmente pelo scanner. A sincronização física opcional
+da 0.4.1 permanece preservada; este ajuste altera somente a HUD.
 
 Painel 15% mais estreito (440 → 374 unidades), mantendo margem superior/esquerda, fontes,
 sprites, transparência e altura/rolagem. Nomes longos usam truncamento discreto.

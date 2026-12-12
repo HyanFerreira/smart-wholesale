@@ -61,7 +61,9 @@ Dois buffers transitórios de snapshot não constituem lista paralela: são limp
 fonte nativa. Nenhum estado é escrito em CartData, saves ou arquivos de lista.
 Não há Harmony, hooks de compra, consultas de outros GUIDs ou configuração de terceiros.
 Coluna de estoque mantém `—` até comprovar a semântica física em execução.
-O canvas não recebe GraphicRaycaster/EventSystem; rolagem usa Shift+atalho e não captura roda/cliques.
+O canvas não recebe GraphicRaycaster/EventSystem; CTRL + Scroll move somente o offset visual,
+com gates de contexto e seleção da UI nativa. Shift+atalho permanece como avanço de página.
+Não consome a entrada global da roda nem captura cliques.
 Veja [implementação](hud-implementation.md) e [relatório](phase-02-report.md).
 
 ## Registro histórico da decisão 0.0.1

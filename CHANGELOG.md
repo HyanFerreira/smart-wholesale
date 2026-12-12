@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.4.2 — 2026-12-12 — compilada, não instalada
+
+- Máximo de seis linhas; CTRL + Scroll bidirecional por linha, com limites e clamp após atualização.
+- Rodapé com intervalo à esquerda, olho + ToggleKey e setas + CTRL + Scroll à direita.
+- Referência de item inativo no holder deixa de bloquear a HUD após saída da ferramenta de sacola.
+  Preferência manual e gates de outras interfaces preservados.
+- 50 checks de HUD/estoque, 65 de sincronização, 22 de Observer e auditoria IL aprovados.
+- Finalização do versionamento: BepInPlugin e log de inicialização 0.4.2;
+  AssemblyVersion/FileVersion 0.4.2.0 e InformationalVersion gerado pelo SDK a partir de 0.4.2.
+  Nenhuma alteração funcional após aprovação da Fase 05.12.
+- [Relatório da implementação](docs/phase-05.12-hud-lifecycle-report.md) e
+  [complemento de versionamento](docs/phase-05.12-versioning-0.4.2.md). DLL instalada 0.4.1 preservada.
+
 ## 0.4.1 — preparada, não instalada
 
 - Testes de sincronização contam invocações do executor antes da delegação e conferem
