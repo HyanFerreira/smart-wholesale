@@ -10,6 +10,7 @@
     <Compile Include="../../src/SmartWholesale/CartSnapshot.cs" Link="CartSnapshot.cs" />
     <Compile Include="../../src/SmartWholesale/HudVisibility.cs" Link="HudVisibility.cs" />
     <Compile Include="../../src/SmartWholesale/HudLayout.cs" Link="HudLayout.cs" />
+    <Compile Include="../../src/SmartWholesale/HudScroll.cs" Link="HudScroll.cs" />
     <Compile Include="../../src/SmartWholesale/ProductLabel.cs" Link="ProductLabel.cs" />
     <Compile Include="../../src/SmartWholesale/WarehouseAudit.cs" Link="WarehouseAudit.cs" />
     <Compile Include="../../src/SmartWholesale/WarehouseStock.cs" Link="WarehouseStock.cs" />

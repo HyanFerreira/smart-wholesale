@@ -106,7 +106,7 @@ Check("long lists fit common resolutions and both scale extremes", () =>
     foreach (float scale in new[] { 0.65f, 1f, 1.5f })
     {
         var layout = HudLayout.Calculate(width, height, scale, 100);
-        if (layout.VisibleRows < 1 || layout.PanelHeight * layout.Scale > height * 0.57f)
+        if (layout.VisibleRows < 1 || layout.VisibleRows > 6 || layout.PanelHeight * layout.Scale > height * 0.57f)
             throw new Exception("Panel exceeds height budget");
         if ((HudLayout.Width + 36) * layout.Scale > width)
             throw new Exception("Panel exceeds screen width");
@@ -116,6 +116,99 @@ Check("short list height follows product count", () =>
 {
     Equal(1, HudLayout.Calculate(1920, 1080, 1, 1).VisibleRows);
     Equal(true, HudLayout.Calculate(1920, 1080, 1, 1).PanelHeight < HudLayout.Calculate(1920, 1080, 1, 5).PanelHeight);
+});
+Check("HUD displays at most six rows, including empty and exact-six lists", () =>
+{
+    foreach (var (count, expected) in new[] { (0, 0), (1, 1), (5, 5), (6, 6), (7, 6), (12, 6), (100, 6) })
+    {
+        var layout = HudLayout.Calculate(1920, 1080, 1, count);
+        Equal(expected, layout.VisibleRows);
+        Equal(88f + expected * 44f, layout.PanelHeight);
+    }
+});
+Check("wheel moves one row in either direction without wrap or magnitude jumps", () =>
+{
+    int offset = 0;
+    foreach (float wheel in new[] { -0.1f, -1f, -120f, -3f, -1f, -1f })
+        offset = HudScroll.Move(offset, 12, 6, wheel);
+    Equal(6, offset); // 7–12 / 12 after six downward steps
+    Equal(6, HudScroll.Move(offset, 12, 6, -1));
+    Equal(5, HudScroll.Move(offset, 12, 6, 120));
+    for (int i = 0; i < 20; i++) offset = HudScroll.Move(offset, 12, 6, 1);
+    Equal(0, offset);
+    Equal(0, HudScroll.Move(offset, 12, 6, 1));
+    Equal(3, HudScroll.Move(3, 12, 6, 0));
+});
+Check("scroll clamps after removal, empty list and viewport changes", () =>
+{
+    Equal(2, HudScroll.Clamp(6, 8, 6));
+    Equal(0, HudScroll.Clamp(6, 6, 6));
+    Equal(0, HudScroll.Clamp(6, 3, 3));
+    Equal(0, HudScroll.Clamp(6, 0, 0));
+    Equal(6, HudScroll.Clamp(6, 20, 6));
+    Equal(3, HudScroll.Clamp(8, 9, 6));
+    Equal(0, HudScroll.Clamp(-1, 12, 6));
+    foreach (int count in new[] { 0, 1, 5, 6 })
+        foreach (float wheel in new[] { -1f, 1f })
+            Equal(0, HudScroll.Move(0, count, count, wheel));
+});
+Check("navigation preserves every original ID, quantity, order and total", () =>
+{
+    var cart = Snapshot(Enumerable.Range(1, 12).Select(id => (id, id * 3)).ToArray());
+    var original = cart.Rows.Select(row => (row.ProductId, row.Boxes)).ToArray();
+    long total = cart.Total;
+    int offset = 0;
+    for (int i = 0; i < 100; i++)
+    {
+        offset = HudScroll.Move(offset, cart.Rows.Count, 6, i < 50 ? -1 : 1);
+        Equal(12, cart.Rows.Count);
+        Equal(total, cart.Total);
+        for (int row = 0; row < original.Length; row++)
+        {
+            Equal(original[row].ProductId, cart.Rows[row].ProductId);
+            Equal(original[row].Boxes, cart.Rows[row].Boxes);
+        }
+    }
+});
+Check("scroll requires control, visible HUD and no selected native UI", () =>
+{
+    for (int state = 0; state < 8; state++)
+        Equal(state == 3, HudVisibility.CanScroll((state & 1) != 0, (state & 2) != 0, (state & 4) != 0));
+});
+Check("retained inactive bag no longer means an actively held item", () =>
+{
+    Equal(true, HudVisibility.IsHoldingItem(false, false, false)); // unavailable remains fail safe
+    Equal(false, HudVisibility.IsHoldingItem(true, false, false)); // destroyed/cleared
+    Equal(false, HudVisibility.IsHoldingItem(true, true, false)); // retained inactive bag
+    Equal(true, HudVisibility.IsHoldingItem(true, true, true)); // bag/box actively held
+});
+Check("repeated bag activation restores HUD without changing manual preference", () =>
+{
+    foreach (bool initiallyVisible in new[] { true, false })
+    foreach (bool toggleInBag in new[] { true, false })
+    {
+        bool preference = initiallyVisible;
+        for (int cycle = 0; cycle < 20; cycle++)
+        {
+            bool held = HudVisibility.IsHoldingItem(true, true, true);
+            Equal(false, HudVisibility.ShouldShow(preference, true, 12, true, false, held));
+            if (toggleInBag) preference = !preference; // same preference toggle used by F8
+            Equal(false, HudVisibility.ShouldShow(preference, true, 12, true, false, held));
+            held = HudVisibility.IsHoldingItem(true, true, false); // same native reference retained
+            Equal(preference, HudVisibility.ShouldShow(preference, true, 12, true, false, held));
+        }
+    }
+});
+Check("bag closure cannot bypass another UI, scene gate or read failure", () =>
+{
+    bool held = HudVisibility.IsHoldingItem(true, true, false);
+    Equal(false, HudVisibility.ShouldShow(true, true, 12, true, true, held));
+    Equal(false, HudVisibility.ShouldShow(true, false, 12, true, false, held));
+    Equal(false, HudVisibility.ShouldShow(true, true, 12, false, false, held));
+    Equal(false, HudVisibility.ShouldShow(false, true, 12, true, false, held));
+    Equal(true, HudVisibility.ShouldShow(true, true, 12, true, false, held));
+    held = HudVisibility.IsHoldingItem(true, true, true); // recreated active object still blocks
+    Equal(false, HudVisibility.ShouldShow(true, true, 12, true, false, held));
 });
 Check("native fallback remains pending until localization is ready", () =>
 {

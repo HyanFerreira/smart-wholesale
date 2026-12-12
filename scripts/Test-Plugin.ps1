@@ -41,6 +41,35 @@ try {
     if ($flush.Body.Instructions.Operand.Name -notcontains 'TryBeginDispatch') { throw 'Dispatch generation validation missing.' }
     if ([string]$plugin.Name.Version -ne [string]$project.Project.PropertyGroup.AssemblyVersion) { throw 'Assembly version mismatch.' }
     Write-Output 'PASS default=false, configuration guards, nonblocking cancellation callback, Stop invalidation before lock and final dispatch generation validation.'
+    $hud=$plugin.MainModule.Types | Where-Object FullName -eq 'SmartWholesale.HudBehaviour'
+    $gate=$hud.Methods | Where-Object Name -eq 'GameplayAllowed'
+    $gateCalls=@($gate.Body.Instructions | Where-Object { $_.Operand -is [Mono.Cecil.MethodReference] } | ForEach-Object { $_.Operand.Name })
+    if ($gateCalls -notcontains 'get_CurrentObject' -or $gateCalls -notcontains 'get_activeInHierarchy' -or
+        $gateCalls -notcontains 'IsHoldingItem') { throw 'Held item gate must check native object activity.' }
+    $update=$hud.Methods | Where-Object Name -eq 'Update'
+    $updateCalls=@($update.Body.Instructions | Where-Object { $_.Operand -is [Mono.Cecil.MethodReference] } | ForEach-Object { $_.Operand.Name })
+    foreach ($required in 'get_mouseScrollDelta','get_currentSelectedGameObject','CanScroll','Scroll','GameplayAllowed') {
+        if ($updateCalls -notcontains $required) { throw "HUD scroll input guard missing: $required" }
+    }
+    # Preference is separate from the context gate; native UI sampling cannot write it.
+    foreach ($method in $hud.Methods | Where-Object Name -ne 'Update') {
+        if (@($method.Body.Instructions | Where-Object { $_.OpCode.Name -eq 'stfld' -and $_.Operand.Name -eq '_userVisible' }).Count -ne 0) {
+            throw "Context/lifecycle overwrites manual visibility: $method"
+        }
+    }
+    foreach ($type in $plugin.MainModule.Types | Where-Object Name -in 'HudScroll','HudVisibility','HudLayout') {
+        foreach ($method in $type.Methods | Where-Object HasBody) {
+            foreach ($instruction in $method.Body.Instructions) {
+                $operand=$instruction.Operand
+                if ($operand -is [Mono.Cecil.MemberReference] -and
+                    ($operand.DeclaringType.FullName -match 'CartSnapshot|CartReader|Warehouse|WholesaleSync' -or
+                     $operand.DeclaringType.Scope.Name -in 'Assembly-CSharp','PhotonUnityNetworking')) {
+                    throw "Visual rules access cart/warehouse/synchronization: $operand"
+                }
+            }
+        }
+    }
+    Write-Output 'PASS HUD active-object gate, guarded wheel input, separate preference and data-independent visual rules.'
     $nativeReductions = 0
     foreach ($type in Get-Types $plugin.MainModule.Types) {
         if ($type.CustomAttributes.AttributeType.Name -contains 'BepInDependency') {
