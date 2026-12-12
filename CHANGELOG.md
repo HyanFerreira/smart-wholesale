@@ -1,6 +1,14 @@
 # Changelog
 
-## 0.4.2 — 2026-12-12 — compilada, não instalada
+## 0.4.2 — 2026-12-12
+
+- Correção do indicador de estoque instalada e aprovada visualmente em quatro cenários
+  com Cola Refrigerante (ProductID 73). O leitor preserva a capacidade de slots etiquetados
+  e comprovadamente vazios quando o índice operacional os omite.
+- Atraso ocasional da HUD registrado para investigação futura na Fase 05.20.
+  [Validação e encerramento da correção](docs/phase-05.19.2-functional-validation-report.md).
+
+### Entrega original da Fase 05.12
 
 - Máximo de seis linhas; CTRL + Scroll bidirecional por linha, com limites e clamp após atualização.
 - Rodapé com intervalo à esquerda, olho + ToggleKey e setas + CTRL + Scroll à direita.
@@ -11,7 +19,8 @@
   AssemblyVersion/FileVersion 0.4.2.0 e InformationalVersion gerado pelo SDK a partir de 0.4.2.
   Nenhuma alteração funcional após aprovação da Fase 05.12.
 - [Relatório da implementação](docs/phase-05.12-hud-lifecycle-report.md) e
-  [complemento de versionamento](docs/phase-05.12-versioning-0.4.2.md). DLL instalada 0.4.1 preservada.
+  [complemento de versionamento](docs/phase-05.12-versioning-0.4.2.md). Naquela entrega,
+  a DLL 0.4.1 instalada foi preservada.
 
 ## 0.4.1 — preparada, não instalada
 

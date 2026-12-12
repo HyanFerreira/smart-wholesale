@@ -17,9 +17,8 @@ internal sealed class WarehouseReader
     private readonly HashSet<long> _seenRacks = new();
     private readonly HashSet<long> _seenSlots = new();
     private readonly HashSet<long> _seenSlotData = new();
-    private readonly HashSet<long> _indexSlots = new();
+    private readonly List<long> _indexSlots = new();
     private readonly HashSet<int> _heldUids = new();
-    private readonly Dictionary<int, HashSet<long>> _assignedSlots = new();
     private readonly WarehouseStockCache _stock = new();
     private readonly HashSet<int> _relevant = new();
     private readonly Dictionary<int, StringBuilder> _details = new();
@@ -35,7 +34,7 @@ internal sealed class WarehouseReader
     {
         _nextSample = 0;
         _stock.Clear();
-        _assignedSlots.Clear();
+        _audit.Clear();
         _previous.Clear();
         _details.Clear();
         _detailCounts.Clear();
@@ -43,6 +42,7 @@ internal sealed class WarehouseReader
         _seenRacks.Clear();
         _seenSlots.Clear();
         _seenSlotData.Clear();
+        _indexSlots.Clear();
     }
 
     public void Tick(CartSnapshot cart)
@@ -82,7 +82,6 @@ internal sealed class WarehouseReader
         _seenRacks.Clear();
         _seenSlots.Clear();
         _seenSlotData.Clear();
-        _assignedSlots.Clear();
         ReadHeldBoxes();
         foreach (var row in cart.Rows)
         {
@@ -90,14 +89,13 @@ internal sealed class WarehouseReader
                 _details.Add(row.ProductId, text = new StringBuilder());
             text.Clear();
             _detailCounts[row.ProductId] = 0;
-            _assignedSlots.Add(row.ProductId, new HashSet<long>());
         }
         int visitedSlots = 0;
         int visitedBoxes = 0;
         for (int r = 0; r < rackCount; r++)
         {
             var rack = racks[r];
-            if (rack == null) { _audit.MarkIncomplete(); continue; }
+            if (rack == null || rack.Pointer == IntPtr.Zero) { _audit.MarkIncomplete(); continue; }
             if (!_seenRacks.Add(rack.Pointer.ToInt64())) continue;
             if (!rack.gameObject.activeInHierarchy || rack.IsPlacingMode) continue;
             var slots = rack.RackSlots;
@@ -108,12 +106,14 @@ internal sealed class WarehouseReader
             for (int s = 0; s < slotCount; s++)
             {
                 var slot = slots[s];
-                if (slot == null) { _audit.MarkIncomplete(); continue; }
-                if (!_seenSlots.Add(slot.Pointer.ToInt64())) continue;
+                if (slot == null || slot.Pointer == IntPtr.Zero) { _audit.MarkIncomplete(); continue; }
+                long slotIdentity = slot.Pointer.ToInt64();
                 if (!slot.gameObject.activeInHierarchy) continue;
                 var owner = slot.OwnRack;
                 var data = slot.Data;
-                if (owner == null || owner.Pointer != rack.Pointer || data == null)
+                if (owner == null || owner.Pointer != rack.Pointer || data == null || data.Pointer == IntPtr.Zero)
+                { _audit.MarkIncomplete(); continue; }
+                if (!_seenSlots.Add(slotIdentity))
                 { _audit.MarkIncomplete(); continue; }
                 if (!_seenSlotData.Add(data.Pointer.ToInt64())) { _audit.MarkIncomplete(); continue; }
                 bool labelled = slot.HasLabel;
@@ -123,14 +123,13 @@ internal sealed class WarehouseReader
                 string capacityError = "";
                 if (labelled && _audit.Contains(productId))
                 {
-                    _assignedSlots[productId].Add(slot.Pointer.ToInt64());
                     try { capacity = inventory.GetSlotBoxCapacity(slot, productId); }
                     catch (Exception exception) { capacityError = exception.GetType().Name; }
                 }
                 var records = data.RackedBoxDatas;
                 if (records == null)
                 {
-                    _audit.AddSlot(data.Pointer.ToInt64(), assigned, null, capacity, null);
+                    _audit.AddSlot(slotIdentity, assigned, null, capacity, null);
                     if (labelled && _audit.Contains(productId))
                     {
                         int count = _detailCounts[productId];
@@ -173,7 +172,7 @@ internal sealed class WarehouseReader
                     if (b < 8) _boxDetails.Append(" [uid=").Append(uid).Append(" product=").Append(boxId).Append(']');
                 }
                 int boxCount = data.BoxCount;
-                _audit.AddSlot(data.Pointer.ToInt64(), assigned, boxCount, capacity, _boxes);
+                _audit.AddSlot(slotIdentity, assigned, boxCount, capacity, _boxes, recordCount);
                 foreach (int id in _relevant)
                 {
                     int count = _detailCounts[id];
@@ -195,41 +194,21 @@ internal sealed class WarehouseReader
             try
             {
                 var labelledSlots = manager.GetAllRackslotsWithLabel(id);
-                _indexSlots.Clear();
-                if (labelledSlots != null)
-                {
-                    int count = labelledSlots.Count;
-                    if (count > MaxSlots) throw new InvalidOperationException("Label index audit budget exceeded.");
-                    for (int i = 0; i < count; i++)
-                    {
-                        var slot = labelledSlots[i];
-                        if (slot == null) _audit.Mark(id, WarehouseAudit.Problem.IndexMismatch);
-                        else _indexSlots.Add(slot.Pointer.ToInt64());
-                    }
-                }
-                if (labelledSlots == null || !_indexSlots.SetEquals(_assignedSlots[id]))
-                    _audit.Mark(id, WarehouseAudit.Problem.IndexMismatch);
+                _audit.ValidateSlotIndex(id, ReadSlotIndex(labelledSlots, "Label index"),
+                    allowMissingEmptySlots: false);
                 int indexed = -1;
                 var index = manager.RackSlots;
-                _indexSlots.Clear();
-                if (index != null && index.ContainsKey(id))
+                IReadOnlyList<long>? operationalSlots = null;
+                if (index != null)
                 {
-                    var entries = index[id];
-                    if (entries != null)
+                    if (index.ContainsKey(id))
                     {
-                        indexed = entries.Count;
-                        if (indexed > MaxSlots) throw new InvalidOperationException("RackSlots index budget exceeded.");
-                        for (int i = 0; i < indexed; i++)
-                        {
-                            var entry = entries[i];
-                            if (entry == null) _audit.Mark(id, WarehouseAudit.Problem.IndexMismatch);
-                            else _indexSlots.Add(entry.Pointer.ToInt64());
-                        }
+                        operationalSlots = ReadSlotIndex(index[id], "RackSlots index");
+                        indexed = operationalSlots?.Count ?? -1;
                     }
-                    else _audit.Mark(id, WarehouseAudit.Problem.IndexMismatch);
+                    else operationalSlots = Array.Empty<long>();
                 }
-                if (index == null || !_indexSlots.SetEquals(_assignedSlots[id]))
-                    _audit.Mark(id, WarehouseAudit.Problem.IndexMismatch);
+                _audit.ValidateSlotIndex(id, operationalSlots, allowMissingEmptySlots: true);
                 string category = "unknown";
                 if (NoktaSingleton<IDManager>.HasInstance)
                 {
@@ -268,6 +247,21 @@ internal sealed class WarehouseReader
                 _previous[id] = report;
             }
         }
+    }
+
+    private IReadOnlyList<long>? ReadSlotIndex(Il2CppSystem.Collections.Generic.List<RackSlot>? slots, string source)
+    {
+        _indexSlots.Clear();
+        if (slots == null) return null;
+        int count = slots.Count;
+        if (count > MaxSlots) throw new InvalidOperationException(source + " audit budget exceeded.");
+        for (int i = 0; i < count; i++)
+        {
+            var slot = slots[i];
+            // Preserve nulls and duplicates for validation against the physical visit.
+            _indexSlots.Add(slot == null ? 0 : slot.Pointer.ToInt64());
+        }
+        return _indexSlots;
     }
 
     private void ReadHeldBoxes()

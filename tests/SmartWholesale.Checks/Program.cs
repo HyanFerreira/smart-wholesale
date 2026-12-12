@@ -230,6 +230,131 @@ WarehouseAudit Audit(params (int Id, int Count)[] cart)
     result.Reset(Snapshot(cart));
     return result;
 }
+WarehouseStock CheckStockIndexes(WarehouseAudit audit, int id, long[]? labels, long[]? operational)
+{
+    audit.ValidateSlotIndex(id, labels, allowMissingEmptySlots: false);
+    audit.ValidateSlotIndex(id, operational, allowMissingEmptySlots: true);
+    return WarehouseStock.From(audit.Get(id));
+}
+Check("last-box removal preserves verified empty allocations and updates the stock cache", () =>
+{
+    const int product = 73;
+    const long slot2 = 102;
+    const long slot3 = 103;
+    var cart = Snapshot((product, 1));
+    var audit = new WarehouseAudit();
+    var cache = new WarehouseStockCache();
+    var empty = Array.Empty<WarehouseAudit.StoredBox>();
+    var box = new[] { new WarehouseAudit.StoredBox(201, 184, product) };
+    var labels = new[] { slot2, slot3 };
+
+    audit.Reset(cart);
+    audit.AddSlot(slot2, product, 1, 2, box);
+    audit.AddSlot(slot3, product, 0, 2, empty, nativeRecordCount: 0);
+    cache.Set(product, CheckStockIndexes(audit, product, labels, labels));
+    Equal("(1/4)", cache.Get(product).Text);
+
+    audit.Reset(cart);
+    audit.AddSlot(slot2, product, 0, 2, empty, nativeRecordCount: 0);
+    audit.AddSlot(slot3, product, 0, 2, empty, nativeRecordCount: 0);
+    cache.Set(product, CheckStockIndexes(audit, product, labels, new[] { slot3 }));
+    Equal("(0/4)", cache.Get(product).Text);
+    Equal(true, cache.Get(product).IsEmpty);
+    Equal(1L, cart.Total);
+    Equal(1L, cart.Rows[0].Boxes);
+
+    audit.Reset(cart);
+    audit.AddSlot(slot2, product, 0, 2, empty, nativeRecordCount: 0);
+    audit.AddSlot(slot3, product, 0, 2, empty, nativeRecordCount: 0);
+    Equal("(0/4)", CheckStockIndexes(audit, product, labels, Array.Empty<long>()).Text);
+});
+Check("clearing an empty label removes capacity and reassigning or refilling restores the new sample", () =>
+{
+    const int product = 73;
+    var audit = Audit((product, 1));
+    var empty = Array.Empty<WarehouseAudit.StoredBox>();
+    audit.AddSlot(102, null, 0, null, empty);
+    audit.AddSlot(103, product, 0, 2, empty, nativeRecordCount: 0);
+    Equal("(0/2)", CheckStockIndexes(audit, product, new long[] { 103 }, new long[] { 103 }).Text);
+
+    audit.Reset(Snapshot((product, 1)));
+    audit.AddSlot(102, product, 0, 2, empty, nativeRecordCount: 0);
+    audit.AddSlot(103, product, 0, 2, empty, nativeRecordCount: 0);
+    Equal("(0/4)", CheckStockIndexes(audit, product, new long[] { 102, 103 }, new long[] { 103 }).Text);
+
+    audit.Reset(Snapshot((product, 1)));
+    audit.AddSlot(102, product, 1, 2, new[] { new WarehouseAudit.StoredBox(201, 184, product) });
+    audit.AddSlot(103, product, 0, 2, empty, nativeRecordCount: 0);
+    Equal("(1/4)", CheckStockIndexes(audit, product, new long[] { 102, 103 }, new long[] { 102 }).Text);
+});
+Check("clearing a label on occupied storage does not publish a partial result", () =>
+{
+    var audit = Audit((73, 1));
+    audit.AddSlot(102, null, 1, null, new[] { new WarehouseAudit.StoredBox(201, 184, 73) });
+    audit.AddSlot(103, 73, 0, 2, Array.Empty<WarehouseAudit.StoredBox>());
+    Equal(false, CheckStockIndexes(audit, 73, new long[] { 103 }, new long[] { 103 }).Available);
+    Equal(true, audit.Get(73).Problems == WarehouseAudit.Problem.UnlabelledStock);
+});
+Check("occupied slots must be indexed even when a different empty slot is indexed", () =>
+{
+    var audit = Audit((73, 1));
+    audit.AddSlot(102, 73, 1, 2, new[] { new WarehouseAudit.StoredBox(201, 184, 73) });
+    audit.AddSlot(103, 73, 0, 2, Array.Empty<WarehouseAudit.StoredBox>());
+    Equal(false, CheckStockIndexes(audit, 73, new long[] { 102, 103 }, new long[] { 103 }).Available);
+    Equal(true, audit.Get(73).Problems == WarehouseAudit.Problem.IndexMismatch);
+});
+Check("missing labels, foreign or inactive slots, null sources and duplicate entries fail closed", () =>
+{
+    var valid = new long[] { 102 };
+    var invalid = new (long[]? Labels, long[]? Operational)[]
+    {
+        (Array.Empty<long>(), valid), (null, valid), (valid, null),
+        (new long[] { 102, 102 }, valid), (valid, new long[] { 102, 102 }),
+        (new long[] { 102, 0 }, valid), (valid, new long[] { 0 }),
+        (new long[] { 102, 103 }, valid), (valid, new long[] { 102, 103 }),
+        (valid, new long[] { 104 })
+    };
+    foreach (var (labels, operational) in invalid)
+    {
+        var audit = Audit((73, 1), (74, 1));
+        audit.AddSlot(102, 73, 0, 2, Array.Empty<WarehouseAudit.StoredBox>(), nativeRecordCount: 0);
+        // 103 was excluded by the physical reader. 104 is assigned to a different product.
+        audit.AddSlot(104, 74, 0, 3, Array.Empty<WarehouseAudit.StoredBox>(), nativeRecordCount: 0);
+        Equal(false, CheckStockIndexes(audit, 73, labels, operational).Available);
+        Equal(true, audit.Get(73).Problems == WarehouseAudit.Problem.IndexMismatch);
+        Equal("(0/3)", CheckStockIndexes(audit, 74, new long[] { 104 }, Array.Empty<long>()).Text);
+    }
+});
+Check("unconfirmed emptiness and unreadable capacity never excuse an index omission", () =>
+{
+    var empty = Array.Empty<WarehouseAudit.StoredBox>();
+    var cases = new (int? Count, int? Capacity, WarehouseAudit.StoredBox[]? Boxes)[]
+    {
+        (0, null, empty), (0, -1, empty), (0, 2, null), (null, 2, empty),
+        (1, 2, empty), (0, 2, new[] { new WarehouseAudit.StoredBox(201, 184, 73) })
+    };
+    foreach (var (count, capacity, boxes) in cases)
+    {
+        var audit = Audit((73, 1));
+        audit.AddSlot(102, 73, count, capacity, boxes, nativeRecordCount: boxes?.Length);
+        Equal(false, CheckStockIndexes(audit, 73, new long[] { 102 }, Array.Empty<long>()).Available);
+        Equal(true, audit.Get(73).Problems.HasFlag(WarehouseAudit.Problem.IndexMismatch));
+    }
+    var filtered = Audit((73, 1));
+    filtered.AddSlot(102, 73, 0, 2, empty, nativeRecordCount: 1);
+    Equal(false, CheckStockIndexes(filtered, 73, new long[] { 102 }, Array.Empty<long>()).Available);
+    var unknown = Audit((73, 1));
+    unknown.AddSlot(102, 73, 0, 2, empty);
+    Equal(false, CheckStockIndexes(unknown, 73, new long[] { 102 }, Array.Empty<long>()).Available);
+});
+Check("occupied slots in different racks aggregate and leave empty capacity intact", () =>
+{
+    var audit = Audit((73, 6));
+    audit.AddSlot(102, 73, 1, 2, new[] { new WarehouseAudit.StoredBox(201, 184, 73) });
+    audit.AddSlot(303, 73, 1, 4, new[] { new WarehouseAudit.StoredBox(202, 185, 73) });
+    audit.AddSlot(504, 73, 0, 3, Array.Empty<WarehouseAudit.StoredBox>(), nativeRecordCount: 0);
+    Equal("(2/9)", CheckStockIndexes(audit, 73, new long[] { 303, 504, 102 }, new long[] { 102, 303 }).Text);
+});
 Check("empty assigned slot contributes capacity with no stored boxes", () =>
 {
     var audit = Audit((7, 1));

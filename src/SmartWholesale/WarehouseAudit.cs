@@ -34,6 +34,7 @@ internal sealed class WarehouseAudit
 
     public sealed class Candidate
     {
+        internal readonly Dictionary<long, bool> CanOmitFromOperationalIndex = new();
         public long Boxes { get; internal set; }
         public long Capacity { get; internal set; }
         public long UnlabelledBoxes { get; internal set; }
@@ -44,14 +45,21 @@ internal sealed class WarehouseAudit
 
     private readonly Dictionary<int, Candidate> _products = new();
     private readonly HashSet<long> _slots = new();
+    private readonly HashSet<long> _indexSlots = new();
     private readonly Dictionary<long, StoredBox> _boxPointers = new();
     private readonly Dictionary<int, StoredBox> _boxUids = new();
 
     public void Reset(CartSnapshot cart)
     {
-        _products.Clear();
+        Clear();
         foreach (var row in cart.Rows) _products.Add(row.ProductId, new Candidate());
+    }
+
+    public void Clear()
+    {
+        _products.Clear();
         _slots.Clear();
+        _indexSlots.Clear();
         _boxPointers.Clear();
         _boxUids.Clear();
     }
@@ -70,14 +78,42 @@ internal sealed class WarehouseAudit
             candidate.Problems |= problem;
     }
 
+    public void ValidateSlotIndex(int productId, IReadOnlyList<long>? entries, bool allowMissingEmptySlots)
+    {
+        var candidate = Get(productId);
+        var assigned = candidate.CanOmitFromOperationalIndex;
+        _indexSlots.Clear();
+        if (entries == null)
+        {
+            candidate.Problems |= Problem.IndexMismatch;
+            return;
+        }
+        foreach (long slot in entries)
+        {
+            if (!assigned.ContainsKey(slot) || !_indexSlots.Add(slot))
+                candidate.Problems |= Problem.IndexMismatch;
+        }
+        if (_indexSlots.Count == assigned.Count) return;
+        foreach (var slot in assigned)
+        {
+            if (_indexSlots.Contains(slot.Key) || (allowMissingEmptySlots && slot.Value)) continue;
+            candidate.Problems |= Problem.IndexMismatch;
+            return;
+        }
+    }
+
     public void AddSlot(long slotIdentity, int? assignedProductId, int? nativeBoxCount, int? capacity,
-        IReadOnlyList<StoredBox>? boxes)
+        IReadOnlyList<StoredBox>? boxes, int? nativeRecordCount = null)
     {
         if (slotIdentity == 0) { MarkIncomplete(); return; }
         if (!_slots.Add(slotIdentity)) return;
         if (assignedProductId.HasValue && _products.TryGetValue(assignedProductId.Value, out var assigned))
         {
             assigned.AssignedSlots++;
+            // Removing the last box can remove the slot from RackSlots and leave its label intact.
+            bool verifiedEmpty = nativeBoxCount == 0 && boxes is { Count: 0 } &&
+                nativeRecordCount == 0 && capacity is >= 0;
+            assigned.CanOmitFromOperationalIndex.Add(slotIdentity, verifiedEmpty);
             if (!capacity.HasValue || capacity.Value < 0) assigned.Problems |= Problem.CapacityUnavailable;
             else assigned.Capacity = checked(assigned.Capacity + capacity.Value);
         }
