@@ -5,7 +5,7 @@ using UnityEngine;
 
 namespace SmartWholesale;
 
-[BepInPlugin("smartwholesale.plugin", "Smart Wholesale", "0.4.1")]
+[BepInPlugin("smartwholesale.plugin", "Smart Wholesale", "0.4.2")]
 public sealed class Plugin : BasePlugin
 {
     internal static Plugin Instance { get; private set; } = null!;
@@ -23,7 +23,7 @@ public sealed class Plugin : BasePlugin
         ShowByDefault = Config.Bind("HUD", "ShowByDefault", true,
             "Exibir ao iniciar / Show HUD on startup. Toggle does not change the cart.");
         ToggleKey = Config.Bind("HUD", "ToggleKey", KeyCode.F8,
-            "Exibir/ocultar / Toggle HUD. Shift + this key scrolls long lists.");
+            "Exibir/ocultar / Toggle HUD. CTRL + mouse scroll navigates the list; Shift + this key advances a page.");
         UiScale = Config.Bind("HUD", "Scale", 1f, new ConfigDescription(
             "Escala / UI scale.", new AcceptableValueRange<float>(0.65f, 1.5f)));
         WarehouseDiagnosticsEnabled = Config.Bind("Diagnostics", "Warehouse", true,
@@ -42,7 +42,7 @@ public sealed class Plugin : BasePlugin
             WholesaleSyncRuntime.Stop();
             Log.LogWarning("Synchronization startup failed; HUD preserved: " + exception.Message);
         }
-        Log.LogInfo("Smart Wholesale 0.4.1 loaded; native cart HUD and read-only physical warehouse stock preserved.");
+        Log.LogInfo("Smart Wholesale 0.4.2 loaded; native cart HUD and read-only physical warehouse stock preserved.");
     }
 
     public override bool Unload()
