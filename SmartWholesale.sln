@@ -11,6 +11,8 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "tests", "tests", "{5C854835
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SmartWholesale.Checks", "tests\SmartWholesale.Checks\SmartWholesale.Checks.csproj", "{FDADF046-CC93-47CB-ACD6-17BB8D23F859}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SmartWholesale.Sync.Checks", "tests\SmartWholesale.Sync.Checks\SmartWholesale.Sync.Checks.csproj", "{57708613-947F-424D-B507-B0DD2434F7D2}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -28,9 +30,14 @@ Global
 		{FDADF046-CC93-47CB-ACD6-17BB8D23F859}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{FDADF046-CC93-47CB-ACD6-17BB8D23F859}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{FDADF046-CC93-47CB-ACD6-17BB8D23F859}.Release|Any CPU.Build.0 = Release|Any CPU
+		{57708613-947F-424D-B507-B0DD2434F7D2}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{57708613-947F-424D-B507-B0DD2434F7D2}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{57708613-947F-424D-B507-B0DD2434F7D2}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{57708613-947F-424D-B507-B0DD2434F7D2}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(NestedProjects) = preSolution
 		{D7229154-A0E9-4373-B768-8EF1C3EB371C} = {B6AE7F8C-BEE6-437E-BFE8-693235C84E43}
 		{FDADF046-CC93-47CB-ACD6-17BB8D23F859} = {5C854835-4FB5-4D63-BCA7-75A34057CAFF}
+		{57708613-947F-424D-B507-B0DD2434F7D2} = {5C854835-4FB5-4D63-BCA7-75A34057CAFF}
 	EndGlobalSection
 EndGlobal

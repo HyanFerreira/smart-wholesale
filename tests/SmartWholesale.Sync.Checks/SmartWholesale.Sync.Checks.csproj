@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType><TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable><ImplicitUsings>enable</ImplicitUsings><TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../src/SmartWholesale/WholesaleSyncCore.cs" Link="WholesaleSyncCore.cs" />
+    <Compile Include="../../src/SmartWholesale/WholesaleSyncConfiguration.cs" Link="WholesaleSyncConfiguration.cs" />
+    <Reference Include="BepInEx.Core" HintPath="$(GameDir)/BepInEx/core/BepInEx.Core.dll" Private="true" />
+  </ItemGroup>
+</Project>
